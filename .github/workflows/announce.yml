@@ -1,0 +1,27 @@
+# When a new version.json is published, tell the portal so it can notify each phone.
+# The portal reads the version itself, so no key is needed here. GitHub's file cache can lag a few
+# minutes, so keep asking until the portal sees the new version.
+name: Announce update
+on:
+  push:
+    branches: [main]
+    paths: [version.json]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  announce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          want=$(jq .versionCode version.json)
+          for i in $(seq 1 30); do
+            r=$(curl -s -m 60 -X POST https://balance-tracker-portal.vercel.app/api/release/announce || true)
+            echo "$r"
+            got=$(echo "$r" | jq -r '.latest // 0' 2>/dev/null || echo 0)
+            [ "${got:-0}" -ge "$want" ] && exit 0
+            sleep 30
+          done
+          exit 1
